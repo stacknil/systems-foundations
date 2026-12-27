@@ -44,3 +44,6 @@ add_test(NAME qualification COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE
   --supervisor $<TARGET_FILE:exec_boundary> --probe $<TARGET_FILE:capability_probe>
   --output ${CMAKE_CURRENT_BINARY_DIR}/evidence ${QUALIFY_EXTRA})
 set_tests_properties(qualification PROPERTIES TIMEOUT 50)
+add_test(NAME delegated COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/delegated.py
+  --build $<TARGET_FILE_DIR:exec_boundary> ${QUALIFY_EXTRA})
+set_tests_properties(delegated PROPERTIES TIMEOUT 60 SKIP_RETURN_CODE 77)

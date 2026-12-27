@@ -43,12 +43,43 @@ def check(document: dict, observer: dict, capabilities: dict) -> list[str]:
         require(observer["watchdog_fired"] is False, "external watchdog")
         require(observer["surviving_adopted"] == 0, "external child census")
         require(observer["unexpected_reaped"] == 0, "supervisor failed reaping obligation")
-        require(cleanup["complete"] and cleanup["pipes_closed"], "cleanup incomplete")
+        delegated = observer.get("delegated")
+        placed = bool(delegated and delegated["peak_tasks"] > 0)
+        kill_failed = placed and observer.get("expected_fault") == "cgroup_kill"
+        blocked = placed and (kill_failed or not delegated["removed"])
+        if delegated:
+            require(request["injected_fault"] == observer["expected_fault"], "fault mismatch")
+        require(cleanup["complete"] is (not blocked) and cleanup["pipes_closed"], "cleanup incomplete")
         require(cleanup["owned_fd_delta"] == 0, "descriptor leak")
         require(cleanup["artifacts_removed"] and observer["scratch_delta"] == [],
                 "temporary artifacts")
-        require(cleanup["whole_tree_confirmed"] is False, "unsupported whole-tree claim")
-        require(features["cgroup"] is False, "unsupported cgroup claim")
+        require(features["cgroup"] is placed, "unsupported cgroup claim")
+        expected_tree = placed and setup["exec_observed"] and not blocked and state not in (
+            "CONTAINMENT_UNCONFIRMED", "SUPERVISOR_ERROR")
+        require(cleanup["whole_tree_confirmed"] is expected_tree, "unsupported whole-tree claim")
+        if placed:
+            require(request["profile"] == "strict-tree" and features["pidfd"] and setup["spawned"]
+                    and delegated["empty"] is True, "unverified cgroup placement or drain")
+            require(cleanup["cgroup_kill_succeeded"] is (not kill_failed) and
+                    cleanup["cgroup_removed"] is delegated["removed"], "unverified cgroup cleanup")
+            require(not blocked or state == "CONTAINMENT_UNCONFIRMED", "ignored cgroup failure")
+            require(document["termination"]["kill_attempted"] is True and
+                    (document["termination"]["kill_errno"] != 0) == kill_failed, "kill status")
+            require(document["enforcement_profile"] == "delegated-cgroup-v2" and
+                    "strict-whole-tree-cgroup" not in document["unsupported"], "cgroup profile")
+            require(type(cleanup["adopted_sigkill"]) is int and type(cleanup["adopted_reaped"]) is int
+                    and 0 <= cleanup["adopted_sigkill"] <= cleanup["adopted_reaped"], "adopted signal")
+            if request["scenario"] == "detached":
+                require(setup["exec_observed"] is True and delegated["separate_session"] is True
+                        and delegated["peak_tasks"] == 2 and cleanup["adopted_reaped"] == 1
+                        and cleanup["adopted_sigkill"] == 1, "detached descendant not verified")
+        else:
+            require(not (request["profile"] == "strict-tree" and setup["exec_observed"]),
+                    "strict profile downgrade")
+            require(document["enforcement_profile"] == "direct-child-and-best-effort-process-group" and
+                    "strict-whole-tree-cgroup" in document["unsupported"], "unexpected cgroup profile")
+            require(not {"cgroup_kill_succeeded", "cgroup_removed", "adopted_sigkill"} & cleanup.keys(),
+                    "unplaced cgroup details")
         if setup["spawned"]:
             require(cleanup["direct_child_reaped"], "direct child not reaped")
         else:

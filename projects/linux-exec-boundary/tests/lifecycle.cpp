@@ -50,8 +50,9 @@ bool interrupted_wait() {
   return received_eintr && waited == 0 && info.si_pid == child && info.si_status == 0;
 }
 }
-int main() {
-  if (geteuid() == 0) return 2;
+int main(int argc, char** argv) {
+  const bool delegated = argc == 2 && std::string(argv[1]) == "--delegated";
+  if (geteuid() == 0 || (argc != 1 && !delegated)) return 2;
   signal(SIGPIPE, SIG_IGN);
   if (!interrupted_wait()) return 1;
   const int before = count_fds();
@@ -61,6 +62,9 @@ int main() {
   if (getrlimit(RLIMIT_NOFILE, &before_limits) != 0) return 2;
   for (int iteration = 0; iteration < 12; ++iteration) {
     boundary::ExecutionRequest request;
+    const bool exec_failure = delegated && iteration % 3 == 1;
+    if (delegated) request.profile = "strict-tree";
+    if (exec_failure) request.fault = "exec";
     request.approved_executable = APPROVED_FIXTURE_PATH;
     request.scenario = iteration % 2 == 0 ? "normal" : "partial";
     request.arguments = {"boundary_fixture", request.scenario};
@@ -72,8 +76,13 @@ int main() {
     const auto result = boundary::execute(request, nullptr);
     std::filesystem::remove_all(request.working_directory);
     std::filesystem::remove_all(request.working_directory); // Owned artifact cleanup is idempotent.
-    if (result.state != "COMPLETED" || result.exit_code != 0 || !result.direct_reaped ||
-        !result.cleanup_complete || result.owned_fd_delta != 0 || count_fds() != before) return 1;
+    if (exec_failure) {
+      if (result.state != "LAUNCH_FAILED" || result.exec_observed) return 1;
+    } else if (result.state != "COMPLETED" || result.exit_code != 0) return 1;
+    if (result.cgroup != delegated || result.cgroup_killed != delegated ||
+        result.cgroup_removed != delegated || result.whole_tree_confirmed != (delegated && !exec_failure) ||
+        !result.direct_reaped || !result.cleanup_complete || result.owned_fd_delta != 0 ||
+        count_fds() != before) return 1;
     int status = 0;
     errno = 0;
     if (waitpid(-1, &status, WNOHANG) != -1 || errno != ECHILD) return 1;
