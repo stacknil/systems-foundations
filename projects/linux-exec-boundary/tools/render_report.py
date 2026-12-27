@@ -26,11 +26,18 @@ lines = [
     f"- Whole-tree containment confirmed: {data['cleanup']['whole_tree_confirmed']}",
     f"- Unsupported: {', '.join(data['unsupported'])}",
     "",
+    "## Request-local controls" if data["features"]["cgroup"] else
     "## Request-local controls confirmed by successful setup",
     "",
 ]
 for name in ("pidfd", "waitid_pidfd", "no_new_privs", "limits_setup", "landlock", "seccomp", "cgroup"):
     lines.append(f"- {name}: {data['features'][name]}")
+if data["features"]["cgroup"]:
+    lines.extend([
+        f"- cgroup.kill succeeded: {data['cleanup']['cgroup_kill_succeeded']}",
+        f"- Empty cgroup removed: {data['cleanup']['cgroup_removed']}",
+        f"- Adopted descendants reaped with SIGKILL: {data['cleanup']['adopted_sigkill']}",
+    ])
 lines.extend([
     "",
     f"Inherited seccomp mode: {data['observed']['inherited_seccomp']}; "

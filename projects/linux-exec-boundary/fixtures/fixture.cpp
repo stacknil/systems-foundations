@@ -101,6 +101,16 @@ int main(int argc, char** argv) {
     volatile unsigned long counter = 0;
     while (true) counter = counter + 1;
   }
+  if (mode == "resident") {
+    // One finite, resident allocation for the external, swap-disabled 24 MiB leaf.
+    constexpr std::size_t size = 32 * 1024 * 1024;
+    void* data = mmap(nullptr, size, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+    if (data == MAP_FAILED) return 122;
+    for (std::size_t i = 0; i < size; i += 4096)
+      static_cast<volatile unsigned char*>(data)[i] = 1;
+    munmap(data, size);
+    return 123;
+  }
   if (mode == "memory") {
     errno = 0;
     void* allocation = mmap(nullptr, 256 * 1024 * 1024, PROT_READ | PROT_WRITE,
@@ -134,11 +144,20 @@ int main(int argc, char** argv) {
     close(file);
     return 42;
   }
-  if (mode == "tree" || mode == "orphan") {
+  if (mode == "tree" || mode == "orphan" || mode == "detached" || mode == "pids") {
     const pid_t descendant = fork();
-    if (descendant < 0) return 122;
-    if (descendant == 0) { alarm(2); nap(1200); _exit(0); }
-    text(1, "cooperating-descendant-started\n");
+    if (descendant < 0) {
+      if (mode == "pids" && errno == EAGAIN) return text(1, "fork-denied-EAGAIN\n") ? 0 : 120;
+      return 122;
+    }
+    if (descendant == 0) {
+      alarm(2);
+      if (mode == "detached" && (setsid() < 0 || !text(1, "separate-session-ready\n"))) _exit(123);
+      nap(1200);
+      _exit(0);
+    }
+    if (mode == "pids") return 123;
+    if (mode != "detached") text(1, "cooperating-descendant-started\n");
     if (mode == "orphan") return 0;
     nap(1200);
     int status = 0;

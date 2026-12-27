@@ -46,9 +46,12 @@ int main(int argc, char** argv) {
   }
   if (!member(request.scenario, {"normal", "immediate", "nonzero", "signal", "abnormal", "sleep", "short",
       "ignore-term", "partial", "close-stdout", "broken-pipe", "flood", "cpu", "memory", "fsize",
-      "nofile", "artifact-failure", "tree", "orphan", "seccomp", "landlock"}) ||
+      "nofile", "artifact-failure", "tree", "orphan", "seccomp", "landlock",
+      "detached", "pids", "resident"}) ||
       !member(request.fault, {"none", "exec", "pidfd", "exit_before_pidfd", "landlock_unavailable",
-                             "seccomp_setup", "inherit_fd"})) {
+                             "seccomp_setup", "inherit_fd", "cgroup_attach", "cgroup_kill"}) ||
+      (request.fault == "cgroup_attach" && (request.profile != "strict-tree" || request.scenario != "normal")) ||
+      (request.fault == "cgroup_kill" && (request.profile != "strict-tree" || request.scenario != "ignore-term"))) {
     std::cerr << "unapproved synthetic scenario or fault\n";
     return 8;
   }
@@ -74,7 +77,10 @@ int main(int argc, char** argv) {
   auto result = boundary::execute(request, &signals);
   std::filesystem::remove_all(request.working_directory, error);
   result.artifacts_removed = !error && !std::filesystem::exists(request.working_directory);
-  if (!result.artifacts_removed) result.state = "SUPERVISOR_ERROR";
+  if (!result.artifacts_removed) {
+    result.state = "SUPERVISOR_ERROR";
+    result.whole_tree_confirmed = false;
+  }
   std::cout << boundary::manifest(request, result) << '\n';
   return boundary::cli_exit(result.state);
 }

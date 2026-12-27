@@ -60,6 +60,8 @@ struct ExecutionResult {
   int landlock_abi = 0;
   int inherited_seccomp = 0, inherited_nnp = 0;
   bool group_confirmed = false, group_cleanup = false, group_pinned = false;
+  bool cgroup = false, cgroup_killed = false, cgroup_removed = false, whole_tree_confirmed = false;
+  int adopted_sigkill = 0;
   bool direct_reaped = false, cleanup_complete = false, pipes_closed = false;
   bool artifacts_removed = false, containment_unconfirmed = false;
   int adopted_reaped = 0, owned_fd_delta = 0, interrupted_calls = 0;
