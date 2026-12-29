@@ -2,7 +2,7 @@
 
 This repository pairs a C++20 Linux process supervisor with four saved-evidence labs. Start with the [execution boundary reviewer guide](docs/execution-boundary-review.md) for process lifecycle, kernel enforcement and cleanup evidence.
 
-On main, the [v0.5.0 candidate](docs/release-v0.5.0.md) adds an opt-in cgroup v2 test for resource limits and cleanup across process sessions. The default test run skips this test.
+The latest release, [v0.5.0](https://github.com/stacknil/systems-foundations/releases/tag/v0.5.0), adds an opt-in cgroup v2 test for resource limits and cleanup across process sessions. The [release notes](docs/release-v0.5.0.md) explain how to run it and read the new cleanup fields.
 
 ## Saved-evidence labs
 
@@ -11,11 +11,7 @@ On main, the [v0.5.0 candidate](docs/release-v0.5.0.md) adds an opt-in cgroup v2
 - [`projects/linux-permission-observe`](projects/linux-permission-observe/README.md): saved Linux permission state mini-lab for file ownership/mode, group membership, and sudoers drift. Released in `v0.3.0`.
 - [`projects/linux-process-observe`](projects/linux-process-observe/README.md): saved procfs identity and `ss` context mini-lab that links processes to listening sockets and network endpoints. It also adapts process diffs into telemetry-lab-compatible JSONL without adding another mini-lab. Released in `v0.3.0`.
 
-Latest stable release: [v0.4.0](https://github.com/stacknil/systems-foundations/releases/tag/v0.4.0)
-Latest release notes: [v0.4.0](docs/release-v0.4.0.md)
-Changelog: [CHANGELOG.md](CHANGELOG.md)
-Docs index: [docs/README.md](docs/README.md)
-Reviewer brief: [docs/reviewer-brief.md](docs/reviewer-brief.md)
+[Changelog](CHANGELOG.md) · [Docs index](docs/README.md) · [Reviewer brief](docs/reviewer-brief.md)
 
 ## Linux Notes
 

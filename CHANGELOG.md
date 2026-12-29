@@ -4,9 +4,11 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [v0.5.0] - 2026-12-29
+
 ### Added
 
-- The [v0.5.0 candidate](docs/release-v0.5.0.md) adds an opt-in cgroup v2 lifecycle test for the C++20 supervisor. It checks CPU throttling, memory and task limits, and cleanup of a descendant in a separate session.
+- The C++20 supervisor now has an [opt-in cgroup v2 test](docs/release-v0.5.0.md) for CPU throttling, memory and task limits, and cleanup of a descendant in a separate session.
 - Delegated manifests report whether the kernel accepted the group kill, whether the leaf was removed and how many adopted descendants were reaped after SIGKILL.
 
 ### Fixed
@@ -83,7 +85,9 @@ First Credible Mini-Lab
 - Added release notes in `docs/release-v0.1.0.md`
 - Added root README release entry and latest release link
 
-[Unreleased]: https://github.com/stacknil/systems-foundations/compare/v0.3.0...HEAD
+[Unreleased]: https://github.com/stacknil/systems-foundations/compare/v0.5.0...HEAD
+[v0.5.0]: https://github.com/stacknil/systems-foundations/releases/tag/v0.5.0
+[v0.4.0]: https://github.com/stacknil/systems-foundations/releases/tag/v0.4.0
 [v0.3.0]: https://github.com/stacknil/systems-foundations/releases/tag/v0.3.0
 [v0.2.0]: https://github.com/stacknil/systems-foundations/releases/tag/v0.2.0
 [v0.1.0]: https://github.com/stacknil/systems-foundations/releases/tag/v0.1.0
