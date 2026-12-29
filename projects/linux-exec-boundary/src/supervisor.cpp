@@ -316,8 +316,12 @@ ExecutionResult execute(const ExecutionRequest& request, ControlSignals* signals
           else syscall(SYS_execveat, 3, "", argv.data(), environment.data(), AT_EMPTY_PATH);
           child_error(errno);
         }
-        if (child < 0) { result.stage = "fork"; result.error = errno; }
-        else {
+        if (child < 0) {
+          result.error = errno;
+          result.stage = "fork";
+          result.state = "LAUNCH_FAILED";
+          result.cleanup_complete = true;  // No child exists to signal or reap.
+        } else {
           result.spawned = true;
           result.child_pid = child;
           result.stage = "spawned";

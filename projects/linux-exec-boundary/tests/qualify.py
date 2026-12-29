@@ -2,6 +2,7 @@
 from __future__ import annotations
 import argparse
 import ctypes
+import errno
 import json
 import os
 from pathlib import Path
@@ -165,6 +166,7 @@ def native_case(binary, output, capabilities, label, scenario, allowed, *,
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--supervisor", type=Path, required=True)
+    parser.add_argument("--fork-denied-supervisor", type=Path)
     parser.add_argument("--probe", type=Path, required=True)
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--sanitized", action="store_true")
@@ -185,8 +187,8 @@ def main():
     results = {}
     documents = {}
 
-    def run(label, scenario, states, **kwargs):
-        document, observer = native_case(args.supervisor, output, capabilities,
+    def run(label, scenario, states, *, binary=args.supervisor, **kwargs):
+        document, observer = native_case(binary, output, capabilities,
                                         label, scenario, states,
                                         sanitized=args.sanitized, **kwargs)
         results[label] = {"status": "PASS", "state": document["outcome"]["state"],
@@ -212,6 +214,19 @@ def main():
     for index, deadline in enumerate((1, 20, 40)):
         run("E03-timeout-" + str(index), "short",
             ["COMPLETED", "TIMED_OUT"], timeout=deadline)
+    if args.fork_denied_supervisor:
+        denied = run("fork-denied", "normal", ["LAUNCH_FAILED"],
+                     binary=args.fork_denied_supervisor, expected_out="", expected_err="")
+        results["fork-denied"]["method"] = "linker-wrapped fork returning EAGAIN"
+        setup = denied["setup"]
+        assert setup["stage"] == "fork" and setup["errno"] == errno.EAGAIN
+        assert not setup["spawned"] and not setup["confirmed"]
+        assert not denied["cleanup"]["direct_child_reaped"] and denied["cleanup"]["adopted_reaped"] == 0
+        assert not denied["termination"]["term_attempted"] and not denied["termination"]["kill_attempted"]
+        assert denied["observed"]["child_pid"] == 0 and not denied["cleanup"]["group_cleanup_attempted"]
+        outcome = denied["outcome"]
+        assert outcome["wait_code"] == 0 and outcome["wait_status"] == 0
+        assert outcome["exit_code"] is None and outcome["signal"] is None
     run("E04-exec", "normal", ["LAUNCH_FAILED"], fault="exec")
     run("E05-stdout-closed", "close-stdout", ["COMPLETED"],
         expected_out="", expected_err="stderr-retained\n")

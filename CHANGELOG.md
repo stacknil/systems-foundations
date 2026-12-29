@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## [Unreleased]
+
+### Fixed
+
+- The Linux execution boundary CLI now reports a failed `fork()` as `LAUNCH_FAILED` (exit 5) and preserves the original errno. It records completed cleanup without claiming a child was reaped.
+
 ## [v0.4.0] - 2026-11-25
 
 ### Added
