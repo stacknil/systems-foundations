@@ -4,6 +4,11 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+### Added
+
+- The [v0.5.0 candidate](docs/release-v0.5.0.md) adds an opt-in cgroup v2 lifecycle test for the C++20 supervisor. It checks CPU throttling, memory and task limits, and cleanup of a descendant in a separate session.
+- Delegated manifests report whether the kernel accepted the group kill, whether the leaf was removed and how many adopted descendants were reaped after SIGKILL.
+
 ### Fixed
 
 - The Linux execution boundary CLI now reports a failed `fork()` as `LAUNCH_FAILED` (exit 5) and preserves the original errno. It records completed cleanup without claiming a child was reaped.
