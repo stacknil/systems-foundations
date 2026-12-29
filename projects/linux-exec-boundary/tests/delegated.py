@@ -125,6 +125,36 @@ def watch(leaf, supervisor, scenario, hold):
             "throttled": fields(leaf / "cpu.stat")["nr_throttled"]}
 
 
+def reject_resource_corruptions(doc, obs, caps):
+    """Change only saved observer fields, leaving the supervisor report intact."""
+    label = obs["run_id"]
+    changes = {
+        "E09-detached": [("limits", "memory.max", "max"), ("limits", "cpu.max", "max 100000"),
+                         ("limits", "memory.swap.max", "1"), ("limits", "pids.max", "8"),
+                         (None, "limits", None), (None, "peak_tasks", 2.0)],
+        "cpu": [(None, "throttled", 0), (None, "throttled", True), (None, "throttled", None)],
+        "pids": [(None, "pids_denied", 0), (None, "pids_denied", True), (None, "pids_denied", None)],
+        "resident": [(None, "peak_bytes", 0), ("memory", "max", 0), ("memory", "oom", 0),
+                     ("memory", "oom_kill", 0), ("memory", "oom_group_kill", 0)],
+        "normal": [("memory", "oom_kill", 1), (None, "pids_denied", 1),
+                   (None, "limits", {"pids.max": "8"})],
+        "no-controllers": [(None, "empty", False)],
+        "stale": [(None, "peak_tasks", -1)],
+        "blocked-removal": [("limits", "cpu.max", "max 100000")],
+    }
+    cases = changes.get(label, [])
+    for section, field, value in cases:
+        changed = copy.deepcopy(obs)
+        group = changed["delegated"]
+        target = group[section] if section else group
+        if value is None:
+            del target[field]
+        else:
+            target[field] = value
+        assert check(doc, changed, caps), (label, section, field, value)
+    return len(cases)
+
+
 def suite(args):
     root = prepare(args.unit)
     verify_outer_kill(root)
@@ -146,9 +176,11 @@ def suite(args):
     repeated.rmdir()
     scratch.rmdir()
     results = {}
+    rejected = 0
 
     def run(label, scenario, expected, *, fault="none", timeout=500, cancel=-1,
             expected_out=None, expected_signal=None):
+        nonlocal rejected
         group = payloads(root, label != "no-controllers")
         leaf = group / "run"
         stale = label == "stale"
@@ -199,6 +231,7 @@ def suite(args):
         problems = check(doc, obs, caps)
         save(case / "oracle.json", {"accepted": not problems, "errors": problems})
         assert not problems, (label, problems, doc["outcome"])
+        rejected += reject_resource_corruptions(doc, obs, caps)
         admitted = expected != "POLICY_UNAVAILABLE" and fault not in ("pidfd", "cgroup_attach")
         assert (evidence["peak_tasks"] > 0) == admitted
         assert evidence["pids_denied"] == int(scenario == "pids")
@@ -250,6 +283,7 @@ def suite(args):
         assert check(changed, obs, caps), field
     print(f"E09 rejected {len(mutations)} corrupted reports", flush=True)
     run("recovery", "normal", "COMPLETED", expected_out="normal\n")
+    print(f"Rejected {rejected} corrupted resource observations", flush=True)
     assert not fields(root / "memory.events.local")["oom_kill"]
     save(output / "results.json", results)
     print("Delegated evidence:", output)
