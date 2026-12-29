@@ -58,7 +58,7 @@ std::string manifest(const ExecutionRequest& request, const ExecutionResult& res
     << ",\"landlock\":" << landlock << ",\"landlock_abi\":" << result.landlock_abi
     << ",\"landlock_rights\":[";
   if (landlock) stream << "\"READ_FILE\",\"READ_DIR\",\"WRITE_FILE\",\"MAKE_REG\",\"REMOVE_FILE\",\"TRUNCATE\"";
-  stream << "],\"seccomp\":" << seccomp << ",\"cgroup\":false},\"outcome\":{\"state\":" << quoted(result.state)
+  stream << "],\"seccomp\":" << seccomp << ",\"cgroup\":" << result.cgroup << "},\"outcome\":{\"state\":" << quoted(result.state)
     << ",\"exit_code\":" << (result.exit_code < 0 ? "null" : std::to_string(result.exit_code))
     << ",\"signal\":" << (result.term_signal == 0 ? "null" : std::to_string(result.term_signal))
     << ",\"wait_code\":" << result.wait_code << ",\"wait_status\":" << result.wait_status
@@ -70,7 +70,13 @@ std::string manifest(const ExecutionRequest& request, const ExecutionResult& res
     << ",\"adopted_reaped\":" << result.adopted_reaped << ",\"complete\":" << result.cleanup_complete
     << ",\"pipes_closed\":" << result.pipes_closed << ",\"artifacts_removed\":" << result.artifacts_removed
     << ",\"owned_fd_delta\":" << result.owned_fd_delta << ",\"group_cleanup_attempted\":" << result.group_cleanup
-    << ",\"group_identity_pinned\":" << result.group_pinned << ",\"whole_tree_confirmed\":false},"
+    << ",\"group_identity_pinned\":" << result.group_pinned << ",\"whole_tree_confirmed\":" << result.whole_tree_confirmed;
+  if (result.cgroup) {
+    stream << ",\"cgroup_kill_succeeded\":" << result.cgroup_killed
+      << ",\"cgroup_removed\":" << result.cgroup_removed
+      << ",\"adopted_sigkill\":" << result.adopted_sigkill;
+  }
+  stream << "},"
     << "\"observed\":{\"child_pid\":" << result.child_pid << ",\"pgid\":" << result.observed.pgid
     << ",\"sid\":" << result.observed.sid << ",\"nnp\":" << result.observed.nnp
     << ",\"seccomp\":" << result.observed.seccomp << ",\"inherited_seccomp\":" << result.inherited_seccomp
@@ -83,8 +89,10 @@ std::string manifest(const ExecutionRequest& request, const ExecutionResult& res
     << ",\"signal_notifications\":" << result.notifications
     << ",\"cleanup_signal_notifications\":" << result.cleanup_notifications << "},\"output\":{\"stdout\":"
     << capture_json(result.out) << ",\"stderr\":" << capture_json(result.err)
-    << "},\"enforcement_profile\":\"direct-child-and-best-effort-process-group\","
-    << "\"unsupported\":[\"strict-whole-tree-cgroup\",\"general-purpose-sandbox\"]}";
+    << "},\"enforcement_profile\":" << quoted(result.cgroup ? "delegated-cgroup-v2" :
+        "direct-child-and-best-effort-process-group") << ",\"unsupported\":[";
+  if (!result.cgroup) stream << "\"strict-whole-tree-cgroup\",";
+  stream << "\"general-purpose-sandbox\"]}";
   return stream.str();
 }
 }

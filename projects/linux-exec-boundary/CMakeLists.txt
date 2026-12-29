@@ -7,7 +7,7 @@ set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 option(BOUNDARY_SANITIZERS "Instrument the supervisor with ASan/UBSan" OFF)
-add_library(boundary_core src/supervisor.cpp src/manifest.cpp)
+add_library(boundary_core src/supervisor.cpp src/manifest.cpp src/cgroup.cpp)
 target_include_directories(boundary_core PUBLIC include)
 add_executable(boundary_fixture fixtures/fixture.cpp)
 target_include_directories(boundary_fixture PRIVATE include)
@@ -53,3 +53,6 @@ add_test(NAME qualification COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE
   --fork-denied-supervisor $<TARGET_FILE:fork_denied_test>
   --output ${CMAKE_CURRENT_BINARY_DIR}/evidence ${QUALIFY_EXTRA})
 set_tests_properties(qualification PROPERTIES TIMEOUT 50)
+add_test(NAME delegated COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/delegated.py
+  --build $<TARGET_FILE_DIR:exec_boundary> ${QUALIFY_EXTRA})
+set_tests_properties(delegated PROPERTIES TIMEOUT 60 SKIP_RETURN_CODE 77)

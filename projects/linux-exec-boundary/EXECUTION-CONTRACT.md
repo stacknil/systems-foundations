@@ -29,9 +29,10 @@ uses fixed fixture arguments; the C++ header is not a general embedding SDK.
 - limits: CPU soft/hard 1/2 seconds, AS 32-256 MiB, FSIZE at most 1 MiB,
   NOFILE 16-64, CORE zero. CLI defaults: AS 128 MiB, FSIZE 4096 (1024 for the
   file-size scenario), NOFILE 32.
-- profile: direct, landlock or seccomp. strict-tree and unknown profiles refuse
-  execution. cancel_after_ms supplies a bounded synthetic cancellation
-  schedule; SIGTERM/SIGINT provide external cancellation.
+- Profiles include direct, landlock, seccomp and strict-tree. Unknown profiles
+  and an unprepared strict-tree request refuse before fork. The detached,
+  resident and pids scenarios require strict-tree. cancel_after_ms schedules
+  synthetic cancellation. SIGTERM/SIGINT provide external cancellation.
 - injected_fault: a transparent, allowlisted lab control recorded in results.
 
 ## Design decisions
@@ -60,6 +61,28 @@ acknowledges success. A separate post-exec fixture witness reports PID/PGID/SID,
 observed no_new_privs/seccomp mode, resource values and descriptor census.
 Neither an ack nor EOF alone proves exec. The witness is trusted synthetic
 instrumentation, not authentication against a malicious replacement binary.
+
+## Delegated lifecycle
+
+Only the harness prepares an exclusive user service with separate `control`
+and `payloads` cgroups. The supervisor derives the sibling path from its own
+membership and checks ownership, cgroup v2, domain type, limits and controllers.
+It creates a fresh `payloads/run` leaf and reads back its limits. It never
+reuses an existing leaf or accepts a cgroup path from the request.
+
+With the pidfd held, the supervisor moves the gated child and verifies sole
+membership before allowing setup and exec. Placement failure keeps the gate
+closed. After group TERM and the grace interval it writes `cgroup.kill`,
+reaps direct and adopted children and checks `populated 0` and `pids.current`
+zero before removing the same leaf. A failed kill or removal takes precedence
+over the fixture outcome, even if process-group cleanup succeeded.
+
+In a placed request `features.cgroup` records placement even if exec later
+fails. The v1 manifest then uses `delegated-cgroup-v2` and adds
+`cleanup.cgroup_kill_succeeded`, `cleanup.cgroup_removed` and
+`cleanup.adopted_sigkill`. Tree confirmation requires an exec witness,
+successful `cgroup.kill`, complete reaping and verified removal.
+Unplaced requests retain the existing v1 fields and profile.
 
 ## Result and classification
 

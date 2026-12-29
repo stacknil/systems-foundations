@@ -40,17 +40,18 @@ The seccomp demonstration validates architecture and denies only getppid with
 EPERM; getpid remains allowed across exec. It does not restrict every dangerous
 syscall or establish network isolation.
 
-Limits are per process, not aggregate tree CPU/memory quotas. AS limits virtual
+The default profile applies per-process limits. AS limits virtual
 address space, not RSS; FSIZE limits regular files, not pipes. The capture cap
 limits retained evidence, not generated output. RLIMIT_NPROC is deliberately
 not used because it can affect unrelated same-UID activity.
 
-Current cgroup v2 delegation is not writable. No cgroup root setting, service,
-namespace, sudo action or host policy changes. There is no active whole-tree
-backend. strict-tree refuses before fork. Group signals cannot establish
-containment of a descendant that leaves the session/group. The native
-detached-descendant case is NOT_RUN; no such fixture is supplied without a
-verified secondary containment envelope.
+The optional strict-tree profile trusts the user manager, the watchdog and
+exclusive control of a transient delegated subtree. A same-UID actor able to
+move tasks or alter that subtree is outside this model. The supervisor and
+watchdog stay outside the payload. Before E09 the watchdog verifies a second
+kill boundary using an owned, short-lived child. A separate session evades
+process-group signals while retaining its cgroup membership. The result covers
+only the fixed fixtures in this unit. No host-wide policy changes are required.
 
 ## External fixture safety
 
@@ -63,8 +64,10 @@ and reports its child AS limit.
 
 Fixtures arm a three-second alarm; their single cooperating descendant arms a
 two-second alarm. They fork at most once, generate a fixed finite output flood
-and touch only owned paths. The memory control attempts one untouched fixed
-256 MiB mapping. No UID-wide process-limit or uncontrolled stress experiment.
+and touch only owned paths. The address-space control requests one untouched
+256 MiB mapping. The delegated resident test touches at most 32 MiB inside a
+24 MiB leaf with swap disabled. The watchdog checks memory headroom and
+`panic_on_oom=0` before the test. The task-limit test makes one fork attempt.
 
 ## Rejected alternatives
 
@@ -76,8 +79,8 @@ and touch only owned paths. The memory control attempts one untouched fixed
 | Infer exec from pipe EOF | Pre-exec death also closes it; require post-exec witness |
 | Infer installed seccomp from mode 2 | Environment already inherits mode 2; distinguish inheritance |
 | Retain every output byte | Noisy child can exhaust memory; cap retention and count dropped bytes |
-| Provision cgroups or use sudo | Outside scope; retain unavailable delegation |
-| Execute detached descendants for coverage | No verified secondary containment; retain NOT_RUN |
+| Change system-wide delegation | Only a transient user unit needs the controllers |
+| Run detached descendants in default tests | Without secondary containment E09 stays NOT_RUN |
 
 API references: Linux
 [pidfd man-pages](https://www.kernel.org/pub/linux/docs/man-pages/book/man-pages-6.16.pdf),

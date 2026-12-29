@@ -1,4 +1,5 @@
 #include "boundary.hpp"
+#include "cgroup.hpp"
 #include <algorithm>
 #include <array>
 #include <cerrno>
@@ -7,6 +8,7 @@
 #include <cstring>
 #include <dirent.h>
 #include <fcntl.h>
+#include <fstream>
 #include <linux/audit.h>
 #include <linux/filter.h>
 #include <linux/landlock.h>
@@ -180,7 +182,16 @@ ExecutionResult execute(const ExecutionRequest& request, ControlSignals* signals
   const int initial_fds = fd_count();
   const auto started = Clock::now();
   const auto deadline = started + Milliseconds(request.timeout_ms);
+  Cgroup cgroup;
+  const bool strict = request.profile == "strict-tree";
   auto finish = [&] {
+    const bool released = cgroup.finish();
+    result.cgroup_removed = result.cgroup && released;
+    if (!released || (result.cgroup && !result.cgroup_killed)) {
+      result.cleanup_complete = false;
+      result.containment_unconfirmed = true;
+      result.state = "CONTAINMENT_UNCONFIRMED";
+    }
     if (signals != nullptr) {
       result.notifications = signals->notifications;
       result.cleanup_notifications = signals->cleanup_notifications;
@@ -194,6 +205,9 @@ ExecutionResult execute(const ExecutionRequest& request, ControlSignals* signals
       result.state = "SUPERVISOR_ERROR";
       result.stage = "descriptor_accounting";
     }
+    result.whole_tree_confirmed = result.cgroup_removed && result.cgroup_killed &&
+        result.cleanup_complete && result.direct_reaped && result.setup_confirmed && result.exec_observed &&
+        !result.containment_unconfirmed && result.state != "SUPERVISOR_ERROR";
     return result;
   };
   if (!valid(request) || geteuid() == 0) { result.error = EINVAL; return finish(); }
@@ -208,14 +222,21 @@ ExecutionResult execute(const ExecutionRequest& request, ControlSignals* signals
     result.error = EBUSY;
     return finish();
   }
-  if (request.profile == "strict-tree" || request.fault == "landlock_unavailable") {
+  const bool needs_cgroup = request.scenario == "detached" || request.scenario == "resident" ||
+      request.scenario == "pids";
+  std::string oom_policy;
+  if (request.scenario == "resident") std::ifstream("/proc/sys/vm/panic_on_oom") >> oom_policy;
+  if ((needs_cgroup && !strict) || (request.scenario == "resident" && oom_policy != "0") ||
+      request.fault == "landlock_unavailable" ||
+      (strict && !cgroup.prepare(request.scenario == "pids"))) {
     result.state = "POLICY_UNAVAILABLE";
-    result.stage = request.profile == "strict-tree" ? "no_delegated_cgroup_backend" : "landlock_unavailable_injected";
+    result.stage = request.fault == "landlock_unavailable" ? "landlock_unavailable_injected" :
+        "no_delegated_cgroup_backend";
     result.cleanup_complete = true;
     result.pipes_closed = true;
     return finish();
   }
-  if (request.profile != "direct" && request.profile != "landlock" && request.profile != "seccomp") {
+  if (!strict && request.profile != "direct" && request.profile != "landlock" && request.profile != "seccomp") {
     result.state = "POLICY_UNAVAILABLE";
     result.stage = "unsupported_profile";
     result.cleanup_complete = true;
@@ -364,13 +385,21 @@ ExecutionResult execute(const ExecutionRequest& request, ControlSignals* signals
             }
             if (!fail_early && !result.group_confirmed && Clock::now() >= deadline)
               result.timed_out = true;
+            int placement_error = 0;
             if (result.group_confirmed && !fail_early) {
-              const char go = 'G';
-              if (write(gate.write.get(), &go, 1) != 1) result.error = errno;
+              if (strict) {
+                errno = 0;
+                result.cgroup = request.fault != "cgroup_attach" && cgroup.attach(child);
+                if (!result.cgroup) placement_error = errno ? errno : EIO;
+              }
+              if (!placement_error) {
+                const char go = 'G';
+                if (write(gate.write.get(), &go, 1) != 1) result.error = errno;
+              }
             }
             gate.write.reset();
             bool leader_done = false, status_eof = false, stop = false;
-            bool status_error = false;
+            bool status_error = placement_error != 0;
             std::array<char, sizeof(Wire)> buffer{};
             std::size_t buffered = 0;
             auto stop_time = Clock::time_point::max();
@@ -433,9 +462,18 @@ ExecutionResult execute(const ExecutionRequest& request, ControlSignals* signals
               }
               if (stop && !result.kill_attempted && now - stop_time >= Milliseconds(30)) {
                 result.kill_attempted = true;
-                if (result.group_pinned) {
-                  if (kill(-child, SIGKILL) != 0 && errno != ESRCH) result.kill_errno = errno;
-                } else if (syscall(SYS_pidfd_send_signal, pidfd.get(), SIGKILL, nullptr, 0) != 0 && errno != ESRCH) result.kill_errno = errno;
+                if (result.cgroup) {
+                  if (request.fault == "cgroup_kill") result.kill_errno = EIO;
+                  else {
+                    result.cgroup_killed = cgroup.kill_all();
+                    if (!result.cgroup_killed) result.kill_errno = errno;
+                  }
+                }
+                if (!result.cgroup_killed) {
+                  const auto sent = result.group_pinned ? kill(-child, SIGKILL) :
+                      syscall(SYS_pidfd_send_signal, pidfd.get(), SIGKILL, nullptr, 0);
+                  if (sent != 0 && errno != ESRCH) result.kill_errno = errno;
+                }
               }
               if (stop && leader_done && result.kill_attempted && result.out.eof && result.err.eof && status_eof) break;
               if (stop && now - stop_time >= Milliseconds(300)) {
@@ -467,8 +505,10 @@ ExecutionResult execute(const ExecutionRequest& request, ControlSignals* signals
               int child_status = 0;
               const pid_t reaped = waitpid(-1, &child_status, WNOHANG);
               if (reaped == child) result.direct_reaped = true;
-              else if (reaped > 0) ++result.adopted_reaped;
-              else if (reaped < 0 && errno == EINTR) {
+              else if (reaped > 0) {
+                ++result.adopted_reaped;
+                if (WIFSIGNALED(child_status) && WTERMSIG(child_status) == SIGKILL) ++result.adopted_sigkill;
+              } else if (reaped < 0 && errno == EINTR) {
                 ++result.interrupted_calls;
                 ++result.cleanup_interruptions;
                 continue;
@@ -488,6 +528,10 @@ ExecutionResult execute(const ExecutionRequest& request, ControlSignals* signals
             else if (result.exit_code != 0) result.state = "EXITED_NONZERO";
             else result.state = "COMPLETED";
             result.stage = result.exec_observed ? "fixture_observed_after_exec" : "before_fixture_witness";
+            if (placement_error) {
+              result.stage = "cgroup_placement";
+              result.error = placement_error;
+            }
           }
         }
       }

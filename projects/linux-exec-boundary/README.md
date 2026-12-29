@@ -41,17 +41,18 @@ sanitizer and evidence commands.
   not contain descendants that create another session.
 - Landlock and a narrow seccomp getppid denial experiment are installed before
   exec, or execution fails. They do not form a general-purpose sandbox.
-- Strict whole-tree requests return POLICY_UNAVAILABLE before fork. The tested
-  WSL2 environment has no writable cgroup delegation. The native detached-
-  descendant case is NOT_RUN without verified secondary containment.
+- `strict-tree` refuses before fork outside the lab's delegated cgroup v2
+  harness. The [opt-in lifecycle test](REPRODUCTION.md#delegated-cgroup-v2)
+  checks CPU throttling, memory and task limits, cleanup failures and a
+  descendant in a separate session (E09). Default CTest skips this suite.
 
 CLI exit codes 0-8 map to COMPLETED, EXITED_NONZERO, SIGNALED, TIMED_OUT,
 CANCELLED, LAUNCH_FAILED, POLICY_UNAVAILABLE, CONTAINMENT_UNCONFIRMED and
 SUPERVISOR_ERROR. The child exit code/signal is reported separately.
 
-The checked-in JSON files describe the qualification environment, not another
-kernel. Re-run the capability probe. Dynamic PIDs, elapsed times and race
-winners are not deterministic identities.
+The checked-in JSON files describe the v0.4.0 qualification environment.
+Re-run the capability probe. Dynamic PIDs, elapsed times and race winners
+are not deterministic identities.
 
 See [EXECUTION-CONTRACT.md](EXECUTION-CONTRACT.md),
 [THREAT-MODEL.md](THREAT-MODEL.md), [CAPABILITY-MATRIX.json](CAPABILITY-MATRIX.json),

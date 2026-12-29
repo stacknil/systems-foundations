@@ -241,8 +241,8 @@ def main():
     run("E08-orphan", "orphan", ["COMPLETED"])
     assert results["E08-orphan"]["adopted_reaped"] == 1
     results["E09-detached"] = {"status": "NOT_RUN",
-                             "reason": "no verified delegated secondary containment; no detached fixture supplied",
-                             "static_control": "strict-tree refuses before fork; process-group limit documented"}
+                             "reason": "delegated lifecycle suite runs separately in an isolated user unit",
+                             "static_control": "unprepared strict-tree refuses before fork"}
     run("E10-cpu", "cpu", ["SIGNALED"], timeout=2200, expected_child_signal=signal.SIGXCPU)
     run("E10-memory", "memory", ["COMPLETED"], expected_out="allocation-denied-ENOMEM\n")
     run("E10-fsize", "fsize", ["SIGNALED"], expected_child_signal=signal.SIGXFSZ)
@@ -250,6 +250,7 @@ def main():
     run("core-disabled", "abnormal", ["SIGNALED"], expected_child_signal=signal.SIGABRT)
     run("E11-unavailable", "normal", ["POLICY_UNAVAILABLE"], fault="landlock_unavailable")
     run("E12-seccomp-failure", "normal", ["LAUNCH_FAILED"], profile="seccomp", fault="seccomp_setup")
+    run("E09-without-strict", "detached", ["POLICY_UNAVAILABLE"])
     run("E13-strict", "normal", ["POLICY_UNAVAILABLE"], profile="strict-tree")
     run("E14-interrupted", "ignore-term", ["TIMED_OUT"], timeout=30, send="interrupt")
     assert results["E14-interrupted"]["signal_notifications"] > 0
