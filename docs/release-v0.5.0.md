@@ -1,4 +1,4 @@
-# v0.5.0 candidate — Delegated cgroup v2 lifecycle tests
+# v0.5.0 — Delegated cgroup v2 lifecycle tests
 
 The [execution boundary lab](../projects/linux-exec-boundary/README.md) can now
 check whether a timeout leaves a descendant running after it starts a separate
@@ -35,9 +35,11 @@ empty cgroup is removed. A failed group kill or blocked removal must produce
 
 - An unsuccessful `fork()` now returns exit code 5 with `LAUNCH_FAILED` and
   the original errno. The manifest records that no child was spawned or reaped.
-- For the `delegated-cgroup-v2` profile, readers can inspect
-  `cleanup.cgroup_kill_succeeded`, `cleanup.cgroup_removed` and
-  `cleanup.adopted_sigkill`. These fields are absent on the default path.
+- The manifest schema remains `exec-boundary.execution.v1`. When
+  `features.cgroup` is true, `cleanup` includes `cgroup_kill_succeeded`,
+  `cgroup_removed` and `adopted_sigkill`. The default path omits all three.
+  Use the v0.5.0 report renderer for delegated runs. The v0.4.0 renderer
+  omits these fields from its Markdown output.
 - The delegated checks apply only to the verified test environment. They do
   not establish isolation for arbitrary programs. To return to the default
   test path, unset `BOUNDARY_DELEGATED` and rerun CTest.
