@@ -82,6 +82,12 @@ python3 tests/oracle.py "$run/E09-detached/stdout.json" \
   "$run/E09-detached/observer.json" "$run/capabilities.json"
 ~~~
 
+The replay also checks the saved task and memory counters, the limits sampled
+while the leaf existed and CPU throttling for the CPU case. Run the same command
+with `cpu`, `resident` or `pids` in place of `E09-detached` to verify those cases.
+This checks consistency of recorded evidence. It cannot authenticate the files
+or replace live observation.
+
 Default CTest skips `delegated` and ordinary qualification retains E09 as
 `NOT_RUN`. Explicit opt-in fails if the envelope cannot be verified. A writable
 probe alone does not qualify membership or kill. Never retry with sudo.

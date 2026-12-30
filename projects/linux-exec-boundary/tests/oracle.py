@@ -11,6 +11,42 @@ EXIT = {"COMPLETED": 0, "EXITED_NONZERO": 1, "SIGNALED": 2, "TIMED_OUT": 3,
 LIMITS = ("cpu_soft", "cpu_hard", "address_space", "file_size", "open_files", "core_size")
 
 
+def check_delegated_resources(group, scenario, require):
+    """Replay the watchdog's saved controller observations, including pre-exec failures."""
+    def counter(record, field):
+        value = record[field]
+        if type(value) is not int or value < 0:
+            raise ValueError("invalid cgroup counter: " + field)
+        return value
+
+    tasks = counter(group, "peak_tasks")
+    peak = counter(group, "peak_bytes")
+    require(tasks <= 2 and group["empty"] is True, "task limit or drain")
+    require(type(group["removed"]) is bool, "invalid removal observation")
+    require(counter(group, "pids_denied") == int(scenario == "pids"), "pids denial count")
+
+    memory = group["memory"]
+    if scenario == "resident":
+        require(peak >= 24 << 20, "memory limit not reached")
+        for event in ("max", "oom", "oom_kill", "oom_group_kill"):
+            require(counter(memory, event) > 0, "missing memory event: " + event)
+    else:
+        for event in ("oom", "oom_kill", "oom_group_kill"):
+            if event != "oom_group_kill" or event in memory:
+                require(counter(memory, event) == 0, "unexpected memory event: " + event)
+
+    # Only long-running cases are sampled while the leaf still exists.
+    sampled = scenario in ("cpu", "detached") or (tasks and not group["removed"])
+    if sampled or {"limits", "throttled", "separate_session"}.intersection(group):
+        require(group["limits"] == {"pids.max": "2", "memory.max": str(24 << 20),
+                                    "memory.swap.max": "0", "cpu.max": "80000 100000"},
+                "unexpected leaf limits")
+        require(group["separate_session"] is (scenario == "detached"), "session observation")
+        throttled = counter(group, "throttled")
+        if scenario == "cpu":
+            require(throttled > 0, "CPU throttling not observed")
+
+
 def check(document: dict, observer: dict, capabilities: dict) -> list[str]:
     errors = []
 
@@ -44,6 +80,9 @@ def check(document: dict, observer: dict, capabilities: dict) -> list[str]:
         require(observer["surviving_adopted"] == 0, "external child census")
         require(observer["unexpected_reaped"] == 0, "supervisor failed reaping obligation")
         delegated = observer.get("delegated")
+        if "delegated" in observer:
+            require(request["profile"] == "strict-tree", "unexpected delegated observer")
+            check_delegated_resources(delegated, request["scenario"], require)
         placed = bool(delegated and delegated["peak_tasks"] > 0)
         kill_failed = placed and observer.get("expected_fault") == "cgroup_kill"
         blocked = placed and (kill_failed or not delegated["removed"])
